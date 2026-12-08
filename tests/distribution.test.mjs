@@ -27,9 +27,9 @@ describe('distribution', () => {
   });
 
   it('resolves the package exports by name', async () => {
-    const esm = await import('svgd');
-    const cjs = require('svgd');
-    const document = require('svgd/document');
+    const esm = await import('@rawify/svgd');
+    const cjs = require('@rawify/svgd');
+    const document = require('@rawify/svgd/document');
 
     expect(esm.SVGD).toBeTypeOf('function');
     expect(cjs.SVGD).toBeTypeOf('function');

@@ -1,6 +1,6 @@
 ![SVGD.js](https://github.com/rawify/SVGD.js/blob/main/res/logo.svg?raw=true "SVG path data: parse, transform, measure and minify")
 
-[![npm package](https://img.shields.io/npm/v/svgd.svg?style=flat)](https://www.npmjs.com/package/svgd)
+[![npm package](https://img.shields.io/npm/v/@rawify/svgd.svg?style=flat)](https://www.npmjs.com/package/@rawify/svgd)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen.svg)](https://opensource.org/licenses/MIT)
 
 # SVGD
@@ -8,7 +8,7 @@
 **Parse, transform, measure and minify SVG path data – with exact curve and arc geometry.**
 
 ```ts
-import { SVGD } from 'svgd';
+import { SVGD } from '@rawify/svgd';
 
 new SVGD('M 12.000 2.000 C 6.477 2.000 2.000 6.477 2.000 12.000 C 2.000 17.523 …').toString();
 // 'm12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm-1 5h2v6h-2zm0 8h2v2h-2z'
@@ -42,18 +42,18 @@ tolerance, and then the deviation is bounded.**
 ## Install
 
 ```bash
-npm install svgd
+npm install @rawify/svgd
 ```
 
 ```html
-<script src="https://unpkg.com/svgd"></script>
+<script src="https://unpkg.com/@rawify/svgd"></script>
 <script>const path = new SVGD.SVGD('M0 0L10 10');</script>
 ```
 
 ## Quick start
 
 ```ts
-import { SVGD } from 'svgd';
+import { SVGD } from '@rawify/svgd';
 
 const path = new SVGD('M0 0 H100 V50 Z');
 
@@ -214,7 +214,7 @@ segments), a negative or missing corner radius takes the other one, and radii ar
 Everything is also available as plain functions on segment arrays, so bundlers keep only what you use:
 
 ```ts
-import { parsePathData, calculateBounds, optimizePathData } from 'svgd';
+import { parsePathData, calculateBounds, optimizePathData } from '@rawify/svgd';
 
 const segments = parsePathData('M0 0L10 10');
 calculateBounds(segments);
@@ -268,11 +268,11 @@ start of the stream; `finish()` throws a `PathDataError` for an unfinished comma
 
 ## SVG documents
 
-`svgd/document` simplifies whole SVG files: inline `<use>`, convert shapes to paths, dissolve groups,
+`@rawify/svgd/document` simplifies whole SVG files: inline `<use>`, convert shapes to paths, dissolve groups,
 bake transforms, fit a new viewBox and optimize every path.
 
 ```ts
-import { simplifySVG } from 'svgd/document';
+import { simplifySVG } from '@rawify/svgd/document';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'; // only in Node.js
 
 const output = simplifySVG(source, {

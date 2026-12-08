@@ -1,5 +1,5 @@
 {
-  "name": "svgd",
+  "name": "@rawify/svgd",
   "version": "0.1.0",
   "description": "Parse, transform, measure and minify SVG path data with exact curve and arc geometry",
   "keywords": [
@@ -67,6 +67,9 @@
     "README.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
   },

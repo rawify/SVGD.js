@@ -1,6 +1,6 @@
 // Type-checks the published CommonJS declarations (npm run test:types).
-import svgd = require('svgd');
-import document = require('svgd/document');
+import svgd = require('@rawify/svgd');
+import document = require('@rawify/svgd/document');
 
 const path = new svgd.SVGD('M0 0H10V10Z');
 const length: number = path.getTotalLength();

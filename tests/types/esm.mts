@@ -1,6 +1,6 @@
 // Type-checks the published ES module declarations (npm run test:types).
-import SVGD, { optimizePathData, parsePathData, svgd, type PathBounds, type PathSegment } from 'svgd';
-import { simplifySVG } from 'svgd/document';
+import SVGD, { optimizePathData, parsePathData, svgd, type PathBounds, type PathSegment } from '@rawify/svgd';
+import { simplifySVG } from '@rawify/svgd/document';
 
 const path: SVGD = new SVGD('M0 0H10V10Z');
 const segments: PathSegment[] = parsePathData('M0 0L10 10');
