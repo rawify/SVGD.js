@@ -1,0 +1,96 @@
+{
+  "name": "svgd",
+  "version": "0.1.0",
+  "description": "Parse, transform, measure and minify SVG path data with exact curve and arc geometry",
+  "keywords": [
+    "svg",
+    "path",
+    "path-data",
+    "d-attribute",
+    "minify",
+    "optimize",
+    "parser",
+    "transform",
+    "bezier",
+    "arc",
+    "geometry",
+    "bounding-box"
+  ],
+  "homepage": "https://github.com/rawify/SVGD.js",
+  "bugs": "https://github.com/rawify/SVGD.js/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rawify/SVGD.js.git"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/rawify"
+  },
+  "author": {
+    "name": "Robert Eisele",
+    "email": "robert@raw.org",
+    "url": "https://raw.org/"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/svgd.cjs",
+  "module": "./dist/svgd.js",
+  "types": "./dist/svgd.d.ts",
+  "unpkg": "./dist/svgd.min.js",
+  "jsdelivr": "./dist/svgd.min.js",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/svgd.d.ts",
+        "default": "./dist/svgd.js"
+      },
+      "require": {
+        "types": "./dist/svgd.d.cts",
+        "default": "./dist/svgd.cjs"
+      }
+    },
+    "./document": {
+      "import": {
+        "types": "./dist/document.d.ts",
+        "default": "./dist/document.js"
+      },
+      "require": {
+        "types": "./dist/document.d.cts",
+        "default": "./dist/document.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup && esbuild src/index.ts --bundle --format=iife --global-name=SVGD --minify --target=es2022 --legal-comments=inline --banner:js=\"$(node scripts/banner.mjs)\" --outfile=dist/svgd.min.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:types": "tsc -p tests/types/tsconfig.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run typecheck && npm run build && npm test && npm run test:types",
+    "prepublishOnly": "npm run check"
+  },
+  "dependencies": {
+    "unifiedtransform": "^0.5.0"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.41.0",
+    "@typescript-eslint/parser": "^8.41.0",
+    "@xmldom/xmldom": "^0.9.11",
+    "esbuild": "^0.25.9",
+    "eslint": "^9.34.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

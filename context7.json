@@ -1,0 +1,6 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "SVGD",
+  "description": "Parse, transform, measure and minify SVG path data with exact curve and arc geometry.",
+  "excludeFolders": ["dist", "node_modules", "coverage"]
+}
