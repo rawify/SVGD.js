@@ -80,7 +80,48 @@ describe('proximity', () => {
 
     const circle = closestPointOnPath(p('M10 0A10 10 0 1 1 -10 0A10 10 0 1 1 10 0'), { x: 3, y: 4 });
 
-    expect(circle.distance).toBeCloseTo(5, 4);
+    expect(circle.distance).toBeCloseTo(5, 12);
+  });
+
+  it('finds the global minimum next to a sharp turn', () => {
+    // The curve folds back near (11, 55); a sampled search stopped in the wrong branch at 0.103.
+    const curve = 'M0 0C9.924148817301417 50.05228792958893 11.956892787972466 61.42120670305875 6.077752029523253 34.053863026201725';
+    const t = 0.5855;
+    const u = 1 - t;
+    const target = {
+      x: 3 * u * u * t * 9.924148817301417 + 3 * u * t * t * 11.956892787972466 + t * t * t * 6.077752029523253,
+      y: 3 * u * u * t * 50.05228792958893 + 3 * u * t * t * 61.42120670305875 + t * t * t * 34.053863026201725
+    };
+    expect(closestPointOnPath(p(curve), target).distance).toBeLessThan(1e-9);
+  });
+
+  it('matches a dense brute force on random curves and eccentric arcs', () => {
+    let seed = 3;
+    const random = (): number => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const n = (): string => (random() * 100 - 50).toFixed(3);
+    for (let i = 0; i < 60; i++) {
+      const d = i % 2
+        ? `M${n()} ${n()}C${n()} ${n()} ${n()} ${n()} ${n()} ${n()}`
+        : `M${n()} ${n()}A${(random() * 80 + 1).toFixed(2)} ${(random() * 3 + 0.2).toFixed(2)} ${n()} 1 1 ${n()} ${n()}`;
+      const path = p(d);
+      const points = Array.from({ length: 20001 }, (_, k) => pointAtParameter(path, k / 20000));
+      // The brute force is only as fine as half its largest gap.
+      let gap = 0;
+      for (let k = 1; k < points.length; k++) {
+        gap = Math.max(gap, Math.hypot(points[k]!.x - points[k - 1]!.x, points[k]!.y - points[k - 1]!.y));
+      }
+      for (let j = 0; j < 5; j++) {
+        const target = { x: Number(n()), y: Number(n()) };
+        let brute = Infinity;
+        for (const q of points) brute = Math.min(brute, Math.hypot(q.x - target.x, q.y - target.y));
+        const exact = closestPointOnPath(path, target).distance;
+        expect(exact).toBeLessThanOrEqual(brute + 1e-9);
+        expect(brute - exact).toBeLessThanOrEqual(gap / 2 + 1e-9);
+      }
+    }
   });
 
   it('hit-tests segments and strokes', () => {

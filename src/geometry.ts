@@ -676,92 +676,151 @@ export function parameterAtLength(
 
 // ----------------------------------------------------------------------------- proximity
 
-/** Minimizes the squared distance on [lo, hi] (golden section, then Newton polish). */
-function refineClosest(
-  p: Piece,
-  target: Point,
-  lo: number,
-  hi: number
-): {
-  t: number;
-  d2: number;
-} {
-  const d2 = (u: number): number => {
-    const q = point(p, u);
-    return (q.x - target.x) ** 2 + (q.y - target.y) ** 2;
-  };
-
-  // Golden ratio conjugate: each step shrinks the bracket by this factor and reuses one probe.
-  const g = (Math.sqrt(5) - 1) / 2;
-  let a = hi - g * (hi - lo);
-  let b = lo + g * (hi - lo);
-  let fa = d2(a);
-  let fb = d2(b);
-  for (let k = 0; k < 40 && hi - lo > 1e-10; k++) {
-    if (fa <= fb) {
-      hi = b;
-      b = a;
-      fb = fa;
-      a = hi - g * (hi - lo);
-      fa = d2(a);
-    } else {
-      lo = a;
-      a = b;
-      fa = fb;
-      b = lo + g * (hi - lo);
-      fb = d2(b);
-    }
-  }
-
-  // Newton on the gradient: near the minimum the distance itself is too flat to compare.
-  const gradient = (u: number): number => {
-    const q = point(p, u);
-    const d1 = derivative(p, u);
-    return (q.x - target.x) * d1.x + (q.y - target.y) * d1.y;
-  };
-
-  let t = (lo + hi) / 2;
-  for (let k = 0; k < 4; k++) {
-    const q = point(p, t);
-    const d1 = derivative(p, t);
-    const dd = second(p, t);
-    // Second derivative of the half squared distance; Newton only makes sense where it is positive.
-    const h = d1.x * d1.x + d1.y * d1.y + (q.x - target.x) * dd.x + (q.y - target.y) * dd.y;
-    if (!(h > 0)) break;
-
-    const next = clamp01(t - gradient(t) / h);
-    if (Math.abs(gradient(next)) >= Math.abs(gradient(t))) break;
-
-    t = next;
-  }
-
-  return { t, d2: d2(t) };
+/** Value of the polynomial with ascending coefficients at t (Horner). */
+function evaluate(c: readonly number[], t: number): number {
+  let v = 0;
+  for (let i = c.length - 1; i >= 0; i--) v = v * t + c[i]!;
+  return v;
 }
 
-/** Closest point over all pieces: every local minimum of a coarse sampling is refined. */
-function closest(pieces: Piece[], target: Point, samples: number): ClosestHit | null {
+/**
+ * Real roots in [lo, hi] of the polynomial with ascending coefficients, by isolation: the roots of the
+ * derivative split the interval into monotone stretches, and each stretch with a sign change holds
+ * exactly one root, found by bisection. The derivative's roots are returned as well (`critical`), so a
+ * touching root without sign change still becomes a candidate.
+ */
+function polynomialRoots(c: readonly number[], lo: number, hi: number, critical: number[] = []): number[] {
+  let degree = c.length - 1;
+  while (degree > 0 && c[degree] === 0) degree--;
+  if (degree === 0) return [];
+  if (degree === 1) {
+    const t = -c[0]! / c[1]!;
+    return t >= lo && t <= hi ? [t] : [];
+  }
+
+  const d: number[] = [];
+  for (let i = 1; i <= degree; i++) d.push(i * c[i]!);
+  const turns = polynomialRoots(d, lo, hi);
+  critical.push(...turns);
+
+  const roots: number[] = [];
+  const bounds = [lo, ...turns, hi];
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    let a = bounds[i]!;
+    let b = bounds[i + 1]!;
+    let fa = evaluate(c, a);
+    const fb = evaluate(c, b);
+    if (fa === 0) {
+      roots.push(a);
+      continue;
+    }
+    if (fa * fb > 0) continue;
+    // Bisection to the last representable digit (at most 64 halvings of a unit interval).
+    for (let k = 0; k < 64 && b - a > 0; k++) {
+      const m = (a + b) / 2;
+      if (m === a || m === b) break;
+      const fm = evaluate(c, m);
+      if (fm === 0) {
+        a = b = m;
+        break;
+      }
+      if (fa * fm < 0) {
+        b = m;
+      } else {
+        a = m;
+        fa = fm;
+      }
+    }
+    roots.push((a + b) / 2);
+  }
+  if (evaluate(c, hi) === 0) roots.push(hi);
+  return roots;
+}
+
+/**
+ * Parameters where the distance from `target` to the piece can be smallest: both ends and every
+ * stationary point of the squared distance. For a curve that is a root of (P(t) − X)·P'(t), a polynomial
+ * of degree five; for an arc piece the stationary angles are the roots of a quartic after the
+ * half-angle substitution around the piece's middle. Solved, not sampled, so no minimum is missed.
+ */
+function closestCandidates(p: Piece, target: Point): number[] {
+  const out = [0, 1];
+
+  if (p.kind === 'curve') {
+    // P(t) − X with ascending coefficients, and P'(t).
+    const px = [p.dx - target.x, p.cx, p.bx, p.ax];
+    const py = [p.dy - target.y, p.cy, p.by, p.ay];
+    const vx = [p.cx, 2 * p.bx, 3 * p.ax];
+    const vy = [p.cy, 2 * p.by, 3 * p.ay];
+    const g = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) g[i + j] = g[i + j]! + px[i]! * vx[j]! + py[i]! * vy[j]!;
+    }
+    const critical: number[] = [];
+    out.push(...polynomialRoots(g, 0, 1, critical), ...critical);
+    return out;
+  }
+
+  // Target in the ellipse frame: E(θ) = (rx cos θ, ry sin θ).
+  const qx = target.x - p.cx;
+  const qy = target.y - p.cy;
+  const x = p.cos * qx + p.sin * qy;
+  const y = -p.sin * qx + p.cos * qy;
+
+  // (E − X)·E' = k/2·sin 2θ + rx·x·sin θ − ry·y·cos θ with k = ry² − rx². With θ = m + φ:
+  // α sin 2φ + β cos 2φ + γ sin φ + δ cos φ.
+  const m = p.t0 + p.dt / 2;
+  const k = p.ry * p.ry - p.rx * p.rx;
+  const alpha = (k / 2) * Math.cos(2 * m);
+  const beta = (k / 2) * Math.sin(2 * m);
+  const gamma = p.rx * x * Math.cos(m) + p.ry * y * Math.sin(m);
+  const delta = p.rx * x * Math.sin(m) - p.ry * y * Math.cos(m);
+
+  // u = tan(φ/2), multiplied by (1 + u²)²; |φ| <= ARC_STEP / 2 keeps u small.
+  const quartic = [beta + delta, 4 * alpha + 2 * gamma, -6 * beta, -4 * alpha + 2 * gamma, beta - delta];
+  const limit = Math.tan(Math.abs(p.dt) / 4);
+  const critical: number[] = [];
+  for (const u of [...polynomialRoots(quartic, -limit, limit, critical), ...critical]) {
+    const t = (2 * Math.atan(u) + p.dt / 2) / p.dt;
+    if (t > 0 && t < 1) out.push(t);
+  }
+  return out;
+}
+
+/** A lower bound of the distance from `target` to the piece (control hull box, or the ellipse's circle). */
+function distanceBound(p: Piece, target: Point): number {
+  if (p.kind === 'arc') {
+    return Math.max(0, Math.hypot(target.x - p.cx, target.y - p.cy) - Math.max(p.rx, p.ry));
+  }
+  // Bernstein control points from the power basis.
+  const x1 = p.dx + p.cx / 3;
+  const y1 = p.dy + p.cy / 3;
+  const x2 = p.dx + (2 * p.cx + p.bx) / 3;
+  const y2 = p.dy + (2 * p.cy + p.by) / 3;
+  const x3 = p.ax + p.bx + p.cx + p.dx;
+  const y3 = p.ay + p.by + p.cy + p.dy;
+  const dx = Math.max(Math.min(p.dx, x1, x2, x3) - target.x, 0, target.x - Math.max(p.dx, x1, x2, x3));
+  const dy = Math.max(Math.min(p.dy, y1, y2, y3) - target.y, 0, target.y - Math.max(p.dy, y1, y2, y3));
+  return Math.hypot(dx, dy);
+}
+
+/** Closest point over all pieces, from the exact stationary points of every piece. */
+function closest(pieces: Piece[], target: Point): ClosestHit | null {
   let best: {
     index: number;
     t: number;
     d2: number;
   } | null = null;
-  const steps = Math.max(4, Math.floor(samples));
-  const d = new Float64Array(steps + 1);
 
   for (let index = 0; index < pieces.length; index++) {
     const p = pieces[index]!;
-    for (let i = 0; i <= steps; i++) {
-      const q = point(p, i / steps);
-      d[i] = (q.x - target.x) ** 2 + (q.y - target.y) ** 2;
-    }
+    if (best && distanceBound(p, target) ** 2 > best.d2) continue;
 
-    for (let i = 0; i <= steps; i++) {
-      // Only sampled local minima are refined, each within its two neighbouring intervals.
-      if ((i > 0 && d[i]! > d[i - 1]!) || (i < steps && d[i]! > d[i + 1]!)) continue;
-
-      const hit = refineClosest(p, target, Math.max(0, (i - 1) / steps), Math.min(1, (i + 1) / steps));
-      if (!best || hit.d2 < best.d2) {
-        best = { index, t: hit.t, d2: hit.d2 };
+    for (const t of closestCandidates(p, target)) {
+      const q = point(p, t);
+      const d2 = (q.x - target.x) ** 2 + (q.y - target.y) ** 2;
+      if (!best || d2 < best.d2) {
+        best = { index, t, d2 };
       }
     }
   }
@@ -797,10 +856,10 @@ function closestDot(dots: Dot[], target: Point): {
 export function closestPointOnPath(
   path: readonly PathSegment[],
   target: Point,
-  options: SamplingOptions = {}
+  _options: SamplingOptions = {}
 ): PathClosestPoint {
   const { pieces, dots } = compile(path);
-  const hit = closest(pieces, target, options.samplesPerSegment ?? 16);
+  const hit = closest(pieces, target);
   const dot = closestDot(dots, target);
 
   if (dot && (!hit || dot.distance < hit.distance)) {
@@ -1250,7 +1309,7 @@ function polishLine(C: CurvePiece, lx: number, ly: number, L: CurvePiece, t: num
 function overlapEnds(A: Piece, B: Piece): Hit[] | null {
   const tolerance = 1e-9 * Math.max(A.scale, B.scale);
   const on = (P: Piece, q: Point): Omit<ClosestHit, 'index'> | null => {
-    const hit = closest([P], q, 16);
+    const hit = closest([P], q);
     return hit && hit.distance <= tolerance ? { t: hit.t, distance: hit.distance } : null;
   };
 

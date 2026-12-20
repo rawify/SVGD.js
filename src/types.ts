@@ -318,8 +318,8 @@ export type PathLengthProperties = {
 
 export type SamplingOptions = {
   /**
-   * Samples per piece: for closest points 16 by default; for curve–curve intersections (lines are
-   * solved exactly) 32 by default.
+   * Samples per piece for curve–curve intersections (lines are solved exactly), 32 by default. Closest
+   * points are solved exactly and ignore it.
    */
   samplesPerSegment?: number;
   /** Distance under which intersections are merged (default `1e-9` of the larger path's size). */
