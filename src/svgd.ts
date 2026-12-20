@@ -19,6 +19,7 @@ import {
 } from './geometry.js';
 import { createInterpolator, interpolatePaths } from './interpolate.js';
 import { arcsToCubics, normalizeLineCommands, normalizeToCubic, sanitizePathSegments } from './normalize.js';
+import { flattenPath } from './flatten.js';
 import { optimizePathData } from './optimize.js';
 import { parsePathData } from './parse.js';
 import { parsePathGeometry } from './path-geometry.js';
@@ -234,14 +235,27 @@ export class SVGD {
     return this.abs(true);
   }
 
-  /** Replaces arcs by cubics. */
-  unarc(): this {
-    this.segments = arcsToCubics(this.segments);
+  /**
+   * Replaces arcs by cubics: one per quarter turn, or with `tolerance` as few as stay within that
+   * distance of the arc (in path units, before pending transforms).
+   */
+  unarc(tolerance?: number): this {
+    this.segments = arcsToCubics(this.segments, tolerance);
     return this;
   }
 
-  normalizeToCubic(): this {
-    this.segments = normalizeToCubic(this.segments);
+  /**
+   * Replaces curves and arcs by line segments within `tolerance` (a proven bound) of the drawing.
+   * Pending transforms are applied first, so the tolerance is measured in output units.
+   */
+  flatten(tolerance: number): this {
+    this.segments = flattenPath(this.resolve(), tolerance);
+    return this.resetTransform();
+  }
+
+  /** Everything to M/C/Z; `tolerance` as for `unarc`. */
+  normalizeToCubic(tolerance?: number): this {
+    this.segments = normalizeToCubic(this.segments, tolerance);
     return this;
   }
 

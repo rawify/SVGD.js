@@ -543,9 +543,9 @@ function simplify(input: Canon[], o: Settings): Canon[] {
 
       let best: Canon = s;
       let bestLength = estimate(s, x, y, o.precision, last) - smoothNext;
-      const quad = o.convertToQ ? cubicToQuad(s, x, y, o.error) : null;
+      const quads = o.convertToQ ? cubicToQuads(s, x, y, o.error) : [];
       const arc = o.makeArcs ? fitArc(s, x, y, o)?.arc ?? null : null;
-      for (const c of [quad, arc]) {
+      for (const c of [...quads, arc]) {
         if (!c) continue;
         // After an arc, the letter and its separator are implicit (about four characters saved).
         const length = estimate(c, x, y, o.precision, last) - (c.type === 'A' && last?.type === 'A' ? 4 : 0);
@@ -951,23 +951,88 @@ function estimate(s: Canon, x0: number, y0: number, precision: number, prev?: Ca
   }
 }
 
-function cubicToQuad(c: Cubic, x0: number, y0: number, tolerance: number): Canon | null {
-  // The quadratic control implied by both ends, averaged.
-  const qx = (3 * (c.x1 + c.x2) - x0 - c.x) / 4;
-  const qy = (3 * (c.y1 + c.y2) - y0 - c.y) / 4;
+/**
+ * Whether the cubic with control points (a, b, c, d) stays within `tolerance` of the origin. The
+ * control polygon contains the curve; it is halved until it lies in the disk (inside), an end point
+ * leaves it (outside) or the depth runs out (treated as outside).
+ */
+function withinDisk(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+  tolerance: number,
+  depth = 0
+): boolean {
+  if (Math.hypot(ax, ay) > tolerance || Math.hypot(dx, dy) > tolerance) return false;
+  if (Math.hypot(bx, by) <= tolerance && Math.hypot(cx, cy) <= tolerance) return true;
+  if (depth >= 12) return false;
 
-  for (const t of [0.2, 0.4, 0.5, 0.6, 0.8]) {
-    const p = cubicPoint(x0, y0, c, t);
-    const u = 1 - t;
-    const dx = p.x - (u * u * x0 + 2 * u * t * qx + t * t * c.x);
-    const dy = p.y - (u * u * y0 + 2 * u * t * qy + t * t * c.y);
-    if (Math.hypot(dx, dy) > tolerance) {
-      return null;
+  const abx = (ax + bx) / 2;
+  const aby = (ay + by) / 2;
+  const bcx = (bx + cx) / 2;
+  const bcy = (by + cy) / 2;
+  const cdx = (cx + dx) / 2;
+  const cdy = (cy + dy) / 2;
+  const lx = (abx + bcx) / 2;
+  const ly = (aby + bcy) / 2;
+  const rx = (bcx + cdx) / 2;
+  const ry = (bcy + cdy) / 2;
+  const mx = (lx + rx) / 2;
+  const my = (ly + ry) / 2;
+  return withinDisk(ax, ay, abx, aby, lx, ly, mx, my, tolerance, depth + 1)
+    && withinDisk(mx, my, rx, ry, cdx, cdy, dx, dy, tolerance, depth + 1);
+}
+
+/**
+ * Whether the quadratic with control (qx, qy) stays within `tolerance` of the cubic. Both are written
+ * as cubics; their difference has zero end points and the control points below, so the check is a
+ * bound, not a sample.
+ */
+function quadFits(c: Cubic, x0: number, y0: number, qx: number, qy: number, tolerance: number): boolean {
+  const ex = c.x1 - (x0 + 2 / 3 * (qx - x0));
+  const ey = c.y1 - (y0 + 2 / 3 * (qy - y0));
+  const fx = c.x2 - (c.x + 2 / 3 * (qx - c.x));
+  const fy = c.y2 - (c.y + 2 / 3 * (qy - c.y));
+  return withinDisk(0, 0, ex, ey, fx, fy, 0, 0, tolerance);
+}
+
+/**
+ * Quadratics that replace the cubic within `tolerance`: the one through the intersection of both end
+ * tangents (it keeps the tangents exactly) and the one with the averaged control of both ends.
+ */
+function cubicToQuads(c: Cubic, x0: number, y0: number, tolerance: number): Canon[] {
+  const out: Canon[] = [];
+
+  // Intersection of the start tangent x0 + s·a and the end tangent x + r·b, both pointing inwards.
+  const ax = c.x1 - x0;
+  const ay = c.y1 - y0;
+  const bx = c.x2 - c.x;
+  const by = c.y2 - c.y;
+  const den = ax * by - ay * bx;
+  if (den !== 0) {
+    const s = ((c.x - x0) * by - (c.y - y0) * bx) / den;
+    const r = (ay * (c.x - x0) - ax * (c.y - y0)) / den;
+    const qx = x0 + s * ax;
+    const qy = y0 + s * ay;
+    if (s > 0 && r > 0 && quadFits(c, x0, y0, qx, qy, tolerance)) {
+      out.push({ type: 'Q', x1: qx, y1: qy, x: c.x, y: c.y });
     }
   }
 
-  const quad: Canon = { type: 'Q', x1: qx, y1: qy, x: c.x, y: c.y };
-  return keepsTangents(c, quad, x0, y0) ? quad : null;
+  // The quadratic control implied by both ends, averaged.
+  const qx = (3 * (c.x1 + c.x2) - x0 - c.x) / 4;
+  const qy = (3 * (c.y1 + c.y2) - y0 - c.y) / 4;
+  if (quadFits(c, x0, y0, qx, qy, tolerance)) {
+    const quad: Canon = { type: 'Q', x1: qx, y1: qy, x: c.x, y: c.y };
+    if (keepsTangents(c, quad, x0, y0)) out.push(quad);
+  }
+
+  return out;
 }
 
 function mergeArcs(

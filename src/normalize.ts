@@ -1,4 +1,4 @@
-import { arcSegmentToCubics } from './arc.js';
+import { arcSegmentToCubics, arcSegmentToCubicsWithin, checkTolerance } from './arc.js';
 import { calculateBounds, toAbsoluteSegments } from './transform.js';
 import type { CubicTo, NormalizeLineCommandsOptions, PathSegment, Point } from './types.js';
 
@@ -54,9 +54,11 @@ const cubic = (x1: number, y1: number, x2: number, y2: number, x: number, y: num
 
 /**
  * Rewrites every drawing segment as an absolute cubic: lines and quadratics exactly, arcs with one cubic
- * per quarter turn. A closing line becomes a cubic followed by Z.
+ * per quarter turn, or with as few cubics as stay within `tolerance` of the arc. A closing line becomes
+ * a cubic followed by Z.
  */
-export function normalizeToCubic(segments: readonly PathSegment[]): PathSegment[] {
+export function normalizeToCubic(segments: readonly PathSegment[], tolerance?: number): PathSegment[] {
+  if (tolerance !== undefined) checkTolerance(tolerance);
   const out: PathSegment[] = [];
   let x = 0;
   let y = 0;
@@ -103,7 +105,9 @@ export function normalizeToCubic(segments: readonly PathSegment[]): PathSegment[
         ));
         break;
       case 'A':
-        out.push(...arcSegmentToCubics(s, { x, y }));
+        out.push(...(tolerance === undefined
+          ? arcSegmentToCubics(s, { x, y })
+          : arcSegmentToCubicsWithin(s, { x, y }, tolerance)));
         break;
       case 'C':
         out.push(s);
@@ -116,8 +120,13 @@ export function normalizeToCubic(segments: readonly PathSegment[]): PathSegment[
   return out;
 }
 
-/** Replaces arcs by cubics (one per quarter turn) and keeps all other segments. */
-export function arcsToCubics(segments: readonly PathSegment[]): PathSegment[] {
+/**
+ * Replaces arcs by cubics and keeps all other segments: one cubic per quarter turn (radial error about
+ * 2.7e-4 of the radius), or with `tolerance` as few cubics as stay within that distance of the arc
+ * (up to one per half turn).
+ */
+export function arcsToCubics(segments: readonly PathSegment[], tolerance?: number): PathSegment[] {
+  if (tolerance !== undefined) checkTolerance(tolerance);
   const out: PathSegment[] = [];
   let x = 0;
   let y = 0;
@@ -127,7 +136,9 @@ export function arcsToCubics(segments: readonly PathSegment[]): PathSegment[] {
 
   for (const s of toAbsoluteSegments(segments)) {
     if (s.type === 'A') {
-      const cubics = arcSegmentToCubics(s, { x, y });
+      const cubics = tolerance === undefined
+        ? arcSegmentToCubics(s, { x, y })
+        : arcSegmentToCubicsWithin(s, { x, y }, tolerance);
       out.push(...(cubics.length ? cubics : [line(s.x, s.y)]));
     } else if (previous === 'A' && s.type === 'S') {
       // After an arc a shorthand starts at the current point; after a cubic it would reflect its control.

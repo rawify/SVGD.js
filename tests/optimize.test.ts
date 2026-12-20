@@ -213,6 +213,50 @@ describe('optimizePathData', () => {
   });
 });
 
+describe('cubic to quadratic', () => {
+  it('keeps both end tangents with the control at their intersection', () => {
+    // Both controls lie on the tangents of q50 100, a little off the degree-elevated positions.
+    expect(opt('M0 0C33.4 66.8 66.6 66.8 100 0', { precision: 3, curveTolerance: 0.2 })).toBe('m0 0q50 100 100 0');
+  });
+
+  it('never leaves the curve tolerance', () => {
+    // Compared at equal parameters, an upper bound of the geometric deviation.
+    const random = rng(7);
+    let converted = 0;
+    for (let i = 0; i < 300; i++) {
+      const qx = random() * 100;
+      const qy = random() * 100;
+      const ex = random() * 100;
+      const ey = random() * 100;
+      const jitter = (): number => (random() - 0.5) * 0.04;
+      const c1x = (2 * qx) / 3 + jitter();
+      const c1y = (2 * qy) / 3 + jitter();
+      const c2x = ex + (2 * (qx - ex)) / 3 + jitter();
+      const c2y = ey + (2 * (qy - ey)) / 3 + jitter();
+      const out = toAbsoluteSegments(parsePathData(opt(`M0 0C${c1x} ${c1y} ${c2x} ${c2y} ${ex} ${ey}`, {
+        precision: 8,
+        curveTolerance: 0.01,
+        makeArcs: false
+      })));
+      const quad = out[1];
+      if (quad?.type !== 'Q') continue;
+      converted++;
+      let max = 0;
+      for (let k = 0; k <= 1000; k++) {
+        const t = k / 1000;
+        const u = 1 - t;
+        const cx = 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * ex;
+        const cy = 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ey;
+        const px = 2 * u * t * quad.x1 + t * t * quad.x;
+        const py = 2 * u * t * quad.y1 + t * t * quad.y;
+        max = Math.max(max, Math.hypot(cx - px, cy - py));
+      }
+      expect(max).toBeLessThanOrEqual(0.01 + 1e-7);
+    }
+    expect(converted).toBeGreaterThan(50);
+  });
+});
+
 describe('polyline simplification', () => {
   type V = [number, number];
   /** Independent reference: distance from a point to a polyline. */

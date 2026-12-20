@@ -29,6 +29,7 @@ export {
 } from './transform.js';
 export { normalizeLineCommands, normalizeToCubic, arcsToCubics, sanitizePathSegments } from './normalize.js';
 export { normalizeCoordinateSegments, normalizePathCoordinates } from './coordinates.js';
+export { flattenPath } from './flatten.js';
 export { reversePath } from './reverse.js';
 export { interpolatePaths, createInterpolator } from './interpolate.js';
 export { arcSegmentToCubics, getArcCenterParameters } from './arc.js';

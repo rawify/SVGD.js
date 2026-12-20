@@ -154,3 +154,75 @@ export function arcSegmentToCubics(arc: ArcTo, from: Point, maxAngle = Math.PI /
 
   return out;
 }
+
+/** Largest radial deviation of the standard cubic from a unit circle arc of the given angle. */
+function unitArcError(delta: number): number {
+  const piece = cubicForUnitArc(0, delta);
+  const k = (4 / 3) * Math.tan(delta / 4);
+  // Controls of the piece from (1, 0): (1, k), p1 and p2 mirror each other about the bisector.
+  const radius = (t: number): number => {
+    const u = 1 - t;
+    const x = u * u * u + 3 * u * u * t + 3 * u * t * t * piece.p2.x + t * t * t * piece.p.x;
+    const y = 3 * u * u * t * k + 3 * u * t * t * piece.p2.y + t * t * t * piece.p.y;
+    return Math.abs(Math.hypot(x, y) - 1);
+  };
+
+  // The deviation is symmetric about t = 1/2 and has one maximum on each half: sample, then refine.
+  let best = 0;
+  let bestT = 0;
+  for (let i = 1; i < 32; i++) {
+    const e = radius(i / 64);
+    if (e > best) {
+      best = e;
+      bestT = i / 64;
+    }
+  }
+  let lo = Math.max(0, bestT - 1 / 64);
+  let hi = Math.min(0.5, bestT + 1 / 64);
+  for (let i = 0; i < 40; i++) {
+    const m1 = lo + (hi - lo) / 3;
+    const m2 = hi - (hi - lo) / 3;
+    if (radius(m1) < radius(m2)) {
+      lo = m1;
+    } else {
+      hi = m2;
+    }
+  }
+  return Math.max(best, radius((lo + hi) / 2));
+}
+
+/**
+ * Largest arc angle (at most a half turn) whose cubic stays within `tolerance` of an ellipse with the
+ * larger radius `radius`. The ellipse is a linear image of the unit circle that stretches no distance
+ * by more than `radius`, so the circle's radial error times `radius` bounds the distance.
+ */
+export function arcAngleForTolerance(tolerance: number, radius: number): number {
+  if (!(radius > 0) || unitArcError(Math.PI) * radius <= tolerance) return Math.PI;
+
+  let lo = 0;
+  let hi = Math.PI;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (unitArcError(mid) * radius <= tolerance) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+/** Throws unless `tolerance` is a finite positive number. */
+export function checkTolerance(tolerance: number): void {
+  if (!Number.isFinite(tolerance) || tolerance <= 0) {
+    throw new RangeError('Tolerance must be a finite positive number');
+  }
+}
+
+/** `arcSegmentToCubics` with as few pieces as keep the cubics within `tolerance` of the arc. */
+export function arcSegmentToCubicsWithin(arc: ArcTo, from: Point, tolerance: number): CubicTo[] {
+  checkTolerance(tolerance);
+  const center = getArcCenterParameters(arc, from);
+  const maxAngle = center ? arcAngleForTolerance(tolerance, Math.max(center.rx, center.ry)) : Math.PI / 2;
+  return arcSegmentToCubics(arc, from, maxAngle);
+}

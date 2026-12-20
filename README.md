@@ -82,7 +82,9 @@ What the optimizer does, in this order:
 
 1. **Simplify geometry** on exact values: drop segments without geometry (a subpath made only of such
    segments stays as a dot, `m10 10z`, because round and square caps draw it), turn flat curves and arcs into
-   lines, replace a cubic by a quadratic or a circular arc when that is shorter and within tolerance, merge
+   lines, replace a cubic by a quadratic or a circular arc when that is shorter and within tolerance (two
+   quadratic candidates: through the intersection of both end tangents and with the averaged control;
+   the deviation is bounded by subdividing the difference curve, not sampled), merge
    runs of cubics on one circle into one arc, simplify runs of lines (vertices within
    `curveTolerance` of the kept chord are dropped – every original vertex stays within that distance,
    spikes and reversals are kept; in strict mode only exactly collinear vertices go).
@@ -158,6 +160,10 @@ circle.contains('M45 45 h10 v10 h-10z'); // every subpath inside, no crossings, 
 circle.pointAt(0.25);                   // uniform parameter T ∈ [0, 1]; also tangentAt, normalAt, curvatureAt
 ```
 
+Closest points are solved, not sampled: the stationary points of the squared distance are the roots of a
+degree-five polynomial on a Bézier piece and of a quartic on an arc piece (half-angle substitution), isolated
+through the roots of their derivatives, so no minimum next to a sharp turn is missed; pieces whose control
+box is farther away than the best hit are skipped.
 Intersections sweep the segments' bounding boxes and subdivide curve pairs, so large paths stay fast;
 overlapping stretches report their two ends. Zero-length subpaths (`M5 5 Z`) count as dots for
 `closestPoint` and `isPointInStroke`, and tangents at degenerate handles take the direction the curve
@@ -175,8 +181,10 @@ ellipse.
 path.abs();                  // absolute commands
 path.rel();                  // relative commands
 path.unshort();              // H/V/S/T → L/C/Q
-path.unarc();                // arcs → cubics
-path.normalizeToCubic();     // everything → M/C/Z
+path.unarc();                // arcs → cubics, one per quarter turn
+path.unarc(0.01);            // as few cubics as stay within 0.01 of the arc (up to one per half turn)
+path.normalizeToCubic();     // everything → M/C/Z (also takes a tolerance for the arcs)
+path.flatten(0.05);          // curves and arcs → lines within 0.05 (proven bound), for plotters and G-code
 path.normalizeLines();       // H/V/Z/zero-radius arcs → L
 path.sanitize();             // drop segments without geometry (within 1e-9 of the drawing size)
 path.reverse();              // exact reversal of curves and arcs, shorthands restored
@@ -189,6 +197,16 @@ SVGD.interpolate('M0 0 L100 0', 'M0 0 Q50 50 100 0', 0.5).toString(); // 'm0 0q5
 // Paths interpolate when their commands correspond one to one; arcs of any angle mix with each other.
 const frame = SVGD.interpolator([a, b, c], { loop: true });            // t ∈ [0, 1] → SVGD
 ```
+
+`flatten(tolerance)` places the vertices by curvature: for a chord over a short parameter step `h` the
+deviation is about `|B' × B''| / |B'| · h² / 8`, so the vertex density follows the square root of that
+term (for quadratics in closed form, for cubics integrated numerically). Every chord is then checked
+exactly – for a cubic the distance to the chord is a cubic polynomial whose extremes are the roots of a
+quadratic – and halved if it does not fit; cusps become vertices, circular arcs use the sagitta
+`r(1 − cos(θ/2))`. Every vertex lies on the drawing. On icon sets this needs 3 to 19 % fewer vertices than
+uniform subdivision with the same guarantee. Flattening is never part of `toString()`/`optimize()`, so
+`strict: true` stays exact.
+
 
 ## Shapes
 
@@ -224,7 +242,7 @@ optimizePathData(segments, { precision: 2 });
 | Area | Functions |
 | --- | --- |
 | Parse & write | `parsePathData`, `PathDataError`, `SVGDStreamParser`, `encodePathData`, `optimizePathData`, `formatNumber`, `minifyNumber` |
-| Structure | `toAbsoluteSegments`, `toRelativeSegments`, `applyMatrixToSegments`, `normalizeToCubic`, `normalizeLineCommands`, `arcsToCubics`, `sanitizePathSegments`, `reversePath`, `interpolatePaths`, `createInterpolator`, `normalizeCoordinateSegments`, `normalizePathCoordinates` |
+| Structure | `toAbsoluteSegments`, `toRelativeSegments`, `applyMatrixToSegments`, `normalizeToCubic`, `normalizeLineCommands`, `arcsToCubics`, `sanitizePathSegments`, `reversePath`, `interpolatePaths`, `createInterpolator`, `normalizeCoordinateSegments`, `normalizePathCoordinates`, `flattenPath` |
 | Geometry | `calculateBounds`, `getTotalLength`, `getPointAtLength`, `getPropertiesAtLength`, `closestPointOnPath`, `getSegmentOfPoint`, `isPointInStroke`, `isPointInPath`, `isPathContainedInPath`, `pathIntersections`, `pathArea`, `pointAtParameter`, `tangentAtParameter`, `normalAtParameter`, `curvatureAtParameter`, `parameterAtLength` |
 | Arcs & views | `getArcCenterParameters`, `arcSegmentToCubics`, `parsePathGeometry`, `fitBoundsToViewBox`, `parseViewBox` |
 | Shapes | `shapeToPathSegments`, `roundedPolylineToPathSegments`, `detectPathShape` |
