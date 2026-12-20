@@ -185,6 +185,8 @@ path.unarc();                // arcs → cubics, one per quarter turn
 path.unarc(0.01);            // as few cubics as stay within 0.01 of the arc (up to one per half turn)
 path.normalizeToCubic();     // everything → M/C/Z (also takes a tolerance for the arcs)
 path.flatten(0.05);          // curves and arcs → lines within 0.05 (proven bound), for plotters and G-code
+path.linesToArcs(0.01);      // polygonized circles (Gerber, DXF, CAD exports) → arcs within 0.01 (proven bound)
+path.detectLineArcs(0.01);   // the circles and arcs found: least-squares center, radius, sweep
 path.normalizeLines();       // H/V/Z/zero-radius arcs → L
 path.sanitize();             // drop segments without geometry (within 1e-9 of the drawing size)
 path.reverse();              // exact reversal of curves and arcs, shorthands restored
@@ -206,6 +208,20 @@ quadratic – and halved if it does not fit; cusps become vertices, circular arc
 `r(1 − cos(θ/2))`. Every vertex lies on the drawing. On icon sets this needs 3 to 19 % fewer vertices than
 uniform subdivision with the same guarantee. Flattening is never part of `toString()`/`optimize()`, so
 `strict: true` stays exact.
+
+`linesToArcs(tolerance)` is the inverse for line output: Gerber viewers and CAD exports write circles as
+polygons of short segments, and the method turns every run of at least three segments that follows a
+circle into one arc – full circles into two – also in the middle of a path with corners and curves. An
+arc through the vertices `v_a … v_b` with center `c` and radius `r` is only taken if every original chord
+stays radially within the tolerance (`||v − c| − r| ≤ tol` at its ends and `r − dist(c, chord) ≤ tol`) and
+the chords turn monotonically around `c`; then the old and the new drawing are at most `tol` apart. Arcs
+start and end at existing vertices, closed polygons keep their start vertex, nearly straight runs stay
+lines, and duplicate vertices or vertices on a chord (as in KiCad fills) do not break an arc. The tolerance
+must be larger than the error the polygon was made with; twice that error is a good choice. On a KiCad
+board exported to Gerber and converted to SVG within 0.005 mm, a tolerance of 0.01 mm finds every pad,
+clearance and outline circle and shrinks the path data by 72 to 87 %. `detectLineArcs` reports the circles
+with a least-squares fit of the replaced vertices, which is closer to the true circle than the arc through
+the end points when the polygon was circumscribed. Like flattening it is never part of `toString()`.
 
 
 ## Shapes
@@ -242,7 +258,7 @@ optimizePathData(segments, { precision: 2 });
 | Area | Functions |
 | --- | --- |
 | Parse & write | `parsePathData`, `PathDataError`, `SVGDStreamParser`, `encodePathData`, `optimizePathData`, `formatNumber`, `minifyNumber` |
-| Structure | `toAbsoluteSegments`, `toRelativeSegments`, `applyMatrixToSegments`, `normalizeToCubic`, `normalizeLineCommands`, `arcsToCubics`, `sanitizePathSegments`, `reversePath`, `interpolatePaths`, `createInterpolator`, `normalizeCoordinateSegments`, `normalizePathCoordinates`, `flattenPath` |
+| Structure | `toAbsoluteSegments`, `toRelativeSegments`, `applyMatrixToSegments`, `normalizeToCubic`, `normalizeLineCommands`, `arcsToCubics`, `sanitizePathSegments`, `reversePath`, `interpolatePaths`, `createInterpolator`, `normalizeCoordinateSegments`, `normalizePathCoordinates`, `flattenPath`, `linesToArcs`, `detectLineArcs` |
 | Geometry | `calculateBounds`, `getTotalLength`, `getPointAtLength`, `getPropertiesAtLength`, `closestPointOnPath`, `getSegmentOfPoint`, `isPointInStroke`, `isPointInPath`, `isPathContainedInPath`, `pathIntersections`, `pathArea`, `pointAtParameter`, `tangentAtParameter`, `normalAtParameter`, `curvatureAtParameter`, `parameterAtLength` |
 | Arcs & views | `getArcCenterParameters`, `arcSegmentToCubics`, `parsePathGeometry`, `fitBoundsToViewBox`, `parseViewBox` |
 | Shapes | `shapeToPathSegments`, `roundedPolylineToPathSegments`, `detectPathShape` |

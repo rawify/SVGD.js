@@ -20,6 +20,8 @@ import {
 import { createInterpolator, interpolatePaths } from './interpolate.js';
 import { arcsToCubics, normalizeLineCommands, normalizeToCubic, sanitizePathSegments } from './normalize.js';
 import { flattenPath } from './flatten.js';
+import { detectLineArcs, linesToArcs } from './lines-to-arcs.js';
+import type { LineArc, LinesToArcsOptions } from './lines-to-arcs.js';
 import { optimizePathData } from './optimize.js';
 import { parsePathData } from './parse.js';
 import { parsePathGeometry } from './path-geometry.js';
@@ -251,6 +253,21 @@ export class SVGD {
   flatten(tolerance: number): this {
     this.segments = flattenPath(this.resolve(), tolerance);
     return this.resetTransform();
+  }
+
+  /**
+   * Turns runs of line segments that follow a circle (polygonized circles from Gerber, DXF or CAD exports)
+   * back into circular arcs, within `tolerance` (a proven bound) of the drawing. Pending transforms are
+   * applied first, so the tolerance is measured in output units. Never part of `toString()`/`optimize()`.
+   */
+  linesToArcs(tolerance: number, options: LinesToArcsOptions = {}): this {
+    this.segments = linesToArcs(this.resolve(), tolerance, options);
+    return this.resetTransform();
+  }
+
+  /** The circles and arcs `linesToArcs` would create, with least-squares centers and radii (output units). */
+  detectLineArcs(tolerance: number, options: LinesToArcsOptions = {}): LineArc[] {
+    return detectLineArcs(this.resolve(), tolerance, options);
   }
 
   /** Everything to M/C/Z; `tolerance` as for `unarc`. */

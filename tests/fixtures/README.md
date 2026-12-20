@@ -19,4 +19,9 @@ Cases inlined in `tests/adopted.test.ts`:
 - svg-pathdata `tests/*.mocha.js` (MIT): malformed path data, compact number and arc flag inputs, the
   Inkscape arc transform case, the sweep reflection case and real-world paths (sapegin, tremby).
 
+`gerber/f-cu.svg` and `gerber/edge-cuts.svg` are our own: a synthetic test board (round, oblong and rounded
+rectangle pads, tracks, an arc track, a ground fill with thermal reliefs, a board outline with rounded corners)
+exported to Gerber by KiCad 10 and converted to polygonal SVG by a small script that approximates arcs within
+0.005 mm and rounds to three decimals, like common Gerber viewers. The ground fill is KiCad's own polygon.
+
 The reverse-path cases are our own minimal inputs (the svg-path-reverse test file has no clear license).
