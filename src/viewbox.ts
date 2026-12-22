@@ -16,10 +16,9 @@ export function parseViewBox(input: ViewBoxInput): ViewBox {
   const values = input
     .trim()
     .split(/[\s,]+/)
-    .map(Number)
-    .filter((v) => Number.isFinite(v));
+    .map(Number);
 
-  if (values.length !== 4) {
+  if (values.length !== 4 || values.some((value) => !Number.isFinite(value))) {
     throw new Error(`Invalid viewBox string: ${input}`);
   }
 
